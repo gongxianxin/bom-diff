@@ -97,6 +97,8 @@ bom-diff/
 
 有想法直接开 Issue。
 
+如果这个工具帮你省下一次对着两个 Excel 找差异的时间，点个 ⭐ 就够了。
+
 ## License
 
 MIT
