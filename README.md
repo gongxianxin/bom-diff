@@ -35,7 +35,9 @@
 
 ### 在线
 
-打开 GitHub Pages 地址即可（见仓库右侧 About）。
+**<https://gongxianxin.github.io/bom-diff/>**
+
+打开就能用，不用下载。想试试效果可以拖 `samples/` 里那两个 BOM 文件。
 
 ### 本地
 
