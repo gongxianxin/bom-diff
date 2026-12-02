@@ -1,0 +1,13 @@
+# 统一换行，避免 Windows 上 CRLF 污染
+* text=auto eol=lf
+
+# 示例 CSV 保持 CRLF，Excel 打开更友好
+*.csv text eol=crlf
+
+# 第三方库不做文本转换
+vendor/* -text
+
+# 图片/二进制
+*.png binary
+*.jpg binary
+*.ico binary

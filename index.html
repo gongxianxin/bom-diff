@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOM 差异对比器</title>
+<meta name="description" content="浏览器本地比对两版 BOM，自动识别新增、删除、数量与单价变更。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23E60012'/><text y='72' x='50' font-size='62' font-weight='700' font-family='sans-serif' text-anchor='middle' fill='white'>B</text></svg>">
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --red:#E60012;
+    --red-soft:#FFF1F0;
+    --text:#1D2129;
+    --text2:#4E5969;
+    --text3:#86909C;
+    --border:#E5E6EB;
+    --border2:#F2F3F5;
+    --bg:#F7F8FA;
+    --card:#FFFFFF;
+    --green:#00A870;
+    --green-soft:#E8F8F2;
+    --orange:#FF7D00;
+    --orange-soft:#FFF3E8;
+    --blue:#165DFF;
+    --blue-soft:#EAF1FF;
+    --purple:#722ED1;
+    --purple-soft:#F3EBFF;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;color:var(--text);background:var(--bg);
+    -webkit-font-smoothing:antialiased;line-height:1.5;
+  }
+  button{font-family:inherit;cursor:pointer}
+  .topbar{
+    height:56px;background:var(--card);border-bottom:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 24px;position:sticky;top:0;z-index:20;
+  }
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .logo{
+    width:26px;height:26px;border-radius:6px;background:var(--red);color:#fff;
+    font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;
+  }
+  .brand h1{font-size:16px;font-weight:600;letter-spacing:.2px}
+  .brand .ver{
+    font-size:11px;color:var(--text3);border:1px solid var(--border);
+    border-radius:9px;padding:1px 7px;margin-left:2px;
+  }
+  .gh-link{
+    display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text2);
+    text-decoration:none;padding:5px 10px;border-radius:6px;transition:.15s;
+  }
+  .gh-link:hover{background:var(--bg);color:var(--text)}
+  .gh-link svg{width:16px;height:16px;fill:currentColor}
+
+  main{max-width:1240px;margin:0 auto;padding:24px 24px 64px}
+
+  .intro{margin-bottom:18px}
+  .intro p{font-size:13px;color:var(--text2);line-height:1.7}
+  .intro strong{color:var(--text);font-weight:500}
+
+  .drop-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.drop-grid{grid-template-columns:1fr}}
+
+  .drop{
+    background:var(--card);border:1px dashed var(--border);border-radius:10px;
+    padding:16px;transition:.18s;position:relative;
+  }
+  .drop:hover{border-color:#B8BCC4}
+  .drop.dragover{border-color:var(--red);background:var(--red-soft)}
+  .drop.loaded{border-style:solid;border-color:var(--border)}
+  .drop-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .tag{font-size:12px;font-weight:500;padding:2px 8px;border-radius:4px}
+  .tag-old{background:#EEF1F6;color:#4E5969}
+  .tag-new{background:var(--green-soft);color:var(--green)}
+  .link-btn{
+    background:none;border:none;font-size:12px;color:var(--text3);
+    padding:2px 4px;border-radius:4px;
+  }
+  .link-btn:hover{color:var(--red);background:var(--red-soft)}
+  .drop-body{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:18px 8px;text-align:center;cursor:pointer;user-select:none;
+  }
+  .drop.loaded .drop-body{display:none}
+  .up-icon{
+    width:40px;height:40px;border-radius:10px;background:var(--bg);
+    display:flex;align-items:center;justify-content:center;margin-bottom:10px;
+    color:var(--text3);
+  }
+  .up-icon svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8}
+  .drop-title{font-size:13px;color:var(--text2)}
+  .drop-sub{font-size:12px;color:var(--text3);margin-top:4px}
+  .drop-meta{display:none}
+  .drop.loaded .drop-meta{display:block}
+  .file-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .file-ico{
+    width:28px;height:28px;border-radius:6px;background:var(--green-soft);
+    color:var(--green);display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:700;flex:0 0 auto;
+  }
+  .file-name{font-size:13px;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .file-info{font-size:12px;color:var(--text3);white-space:nowrap}
+  .sheet-pick{display:flex;align-items:center;gap:6px;margin-top:8px}
+  .sheet-pick label{font-size:12px;color:var(--text3)}
+  select{
+    font-family:inherit;font-size:12px;color:var(--text);background:var(--card);
+    border:1px solid var(--border);border-radius:5px;padding:3px 6px;outline:none;
+    max-width:150px;
+  }
+  select:focus{border-color:var(--red)}
+
+  .panel{
+    background:var(--card);border:1px solid var(--border);border-radius:10px;
+    margin-top:16px;overflow:hidden;
+  }
+  .panel-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 16px;cursor:pointer;user-select:none;
+  }
+  .panel-head h2{font-size:13px;font-weight:600;color:var(--text)}
+  .panel-head .sub{font-size:12px;color:var(--text3);font-weight:400;margin-left:8px}
+  .caret{font-size:10px;color:var(--text3);transition:.2s}
+  .panel.open .caret{transform:rotate(180deg)}
+  .panel-body{display:none;padding:0 16px 16px;border-top:1px solid var(--border2)}
+  .panel.open .panel-body{display:block}
+  .map-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding-top:14px}
+  @media(max-width:820px){.map-grid{grid-template-columns:1fr}}
+  .map-col h3{font-size:12px;color:var(--text3);font-weight:500;margin-bottom:8px}
+  .map-item{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .map-item span{font-size:12px;color:var(--text2);width:64px;flex:0 0 auto}
+  .map-item select{flex:1;max-width:none}
+  .map-item .req{color:var(--red);margin-left:1px}
+
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
+  @media(max-width:980px){.stats{grid-template-columns:repeat(3,1fr)}}
+  .stat{
+    background:var(--card);border:1px solid var(--border);border-radius:10px;
+    padding:12px 14px;
+  }
+  .stat .k{font-size:12px;color:var(--text3);margin-bottom:6px}
+  .stat .v{font-size:22px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+  .stat .d{font-size:11px;color:var(--text3);margin-top:2px}
+  .stat.add .v{color:var(--green)}
+  .stat.del .v{color:var(--red)}
+  .stat.qty .v{color:var(--orange)}
+  .stat.price .v{color:var(--blue)}
+
+  .toolbar{
+    background:var(--card);border:1px solid var(--border);border-bottom:none;
+    border-radius:10px 10px 0 0;padding:10px 16px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  }
+  .tabs{display:flex;gap:4px;flex-wrap:wrap}
+  .tab{
+    background:none;border:none;font-size:13px;color:var(--text2);
+    padding:5px 10px;border-radius:6px;transition:.15s;
+  }
+  .tab:hover{background:var(--bg)}
+  .tab.active{background:var(--red-soft);color:var(--red);font-weight:500}
+  .tab .n{font-size:11px;color:var(--text3);margin-left:4px;font-variant-numeric:tabular-nums}
+  .tab.active .n{color:var(--red)}
+  .tools{display:flex;align-items:center;gap:8px}
+  .search{
+    display:flex;align-items:center;gap:6px;border:1px solid var(--border);
+    border-radius:6px;padding:5px 9px;background:var(--card);
+  }
+  .search svg{width:14px;height:14px;stroke:var(--text3);fill:none;stroke-width:2}
+  .search input{border:none;outline:none;font-size:13px;color:var(--text);width:150px;background:transparent;font-family:inherit}
+  .search input::placeholder{color:var(--text3)}
+  .btn{
+    border:1px solid var(--border);background:var(--card);color:var(--text2);
+    font-size:13px;padding:6px 12px;border-radius:6px;transition:.15s;
+    display:inline-flex;align-items:center;gap:5px;
+  }
+  .btn:hover{border-color:#B8BCC4;color:var(--text)}
+  .btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+  .btn.primary:hover{background:#C4000F;border-color:#C4000F;color:#fff}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  .table-wrap{
+    background:var(--card);border:1px solid var(--border);border-radius:0 0 10px 10px;
+    overflow:auto;max-height:calc(100vh - 300px);
+  }
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:1000px}
+  thead th{
+    position:sticky;top:0;z-index:2;background:#FAFBFC;
+    text-align:left;font-weight:500;color:var(--text3);font-size:12px;
+    padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;
+  }
+  thead th.num{text-align:right}
+  tbody td{
+    padding:9px 12px;border-bottom:1px solid var(--border2);
+    color:var(--text2);vertical-align:top;
+  }
+  tbody tr:hover td{background:#FAFBFC}
+  tbody tr.row-add td{background:rgba(0,168,112,.035)}
+  tbody tr.row-del td{background:rgba(230,0,18,.03)}
+  tbody tr.row-add:hover td{background:rgba(0,168,112,.07)}
+  tbody tr.row-del:hover td{background:rgba(230,0,18,.06)}
+  td.code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--text);font-size:12.5px}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .delta-up{color:var(--green)}
+  .delta-down{color:var(--red)}
+  .delta-zero{color:var(--text3)}
+  .badge{
+    display:inline-block;font-size:11px;padding:1px 6px;border-radius:3px;
+    margin:1px 3px 1px 0;white-space:nowrap;
+  }
+  .b-add{background:var(--green-soft);color:var(--green)}
+  .b-del{background:var(--red-soft);color:var(--red)}
+  .b-qty{background:var(--orange-soft);color:var(--orange)}
+  .b-price{background:var(--blue-soft);color:var(--blue)}
+  .b-info{background:var(--purple-soft);color:var(--purple)}
+  .b-same{background:var(--bg);color:var(--text3)}
+  .chg-text{font-size:12px;color:var(--text3);line-height:1.6}
+
+  .empty{
+    padding:56px 20px;text-align:center;color:var(--text3);font-size:13px;
+  }
+  .empty-ico{font-size:32px;margin-bottom:10px;opacity:.4}
+
+  .pager{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 2px;font-size:12px;color:var(--text3);
+  }
+  .pager .pages{display:flex;align-items:center;gap:6px}
+  .pager button{
+    border:1px solid var(--border);background:var(--card);color:var(--text2);
+    font-size:12px;padding:4px 9px;border-radius:5px;
+  }
+  .pager button:hover:not(:disabled){border-color:#B8BCC4;color:var(--text)}
+  .pager button:disabled{opacity:.4;cursor:not-allowed}
+
+  .toast{
+    position:fixed;left:50%;bottom:36px;transform:translate(-50%,12px);
+    background:#1D2129;color:#fff;font-size:13px;padding:9px 16px;border-radius:8px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:99;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .err{color:var(--red);font-size:12px;margin-top:8px;display:none}
+  .err.show{display:block}
+
+  footer{
+    max-width:1240px;margin:0 auto;padding:0 24px 40px;
+    font-size:12px;color:var(--text3);text-align:center;line-height:1.8;
+  }
+  footer a{color:var(--text3)}
+  kbd{
+    background:var(--bg);border:1px solid var(--border);border-radius:3px;
+    padding:0 4px;font-size:11px;font-family:inherit;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">B</span>
+    <h1>BOM 差异对比器</h1>
+    <span class="ver">v1.0</span>
+  </div>
+  <a class="gh-link" id="ghLink" href="#" target="_blank" rel="noopener">
+    <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    GitHub
+  </a>
+</header>
+
+<main>
+  <div class="intro">
+    <p>拖入两个版本的 BOM 文件，自动比对<strong>物料新增 / 删除 / 数量变更 / 单价变更 / 信息变更</strong>。所有计算在浏览器本地完成，文件不会上传到任何服务器。</p>
+  </div>
+
+  <div class="drop-grid">
+    <div class="drop" id="drop-old" data-side="old">
+      <div class="drop-head">
+        <span class="tag tag-old">旧版 BOM</span>
+        <button class="link-btn" data-action="reset" data-side="old" hidden>重新选择</button>
+      </div>
+      <div class="drop-body" data-action="pick">
+        <div class="up-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5l5 5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg></div>
+        <p class="drop-title">拖入文件或点击选择</p>
+        <p class="drop-sub">.xlsx / .xls / .csv</p>
+      </div>
+      <div class="drop-meta"></div>
+      <div class="err"></div>
+      <input type="file" accept=".xlsx,.xls,.csv" hidden>
+    </div>
+
+    <div class="drop" id="drop-new" data-side="new">
+      <div class="drop-head">
+        <span class="tag tag-new">新版 BOM</span>
+        <button class="link-btn" data-action="reset" data-side="new" hidden>重新选择</button>
+      </div>
+      <div class="drop-body" data-action="pick">
+        <div class="up-icon"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5l5 5M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg></div>
+        <p class="drop-title">拖入文件或点击选择</p>
+        <p class="drop-sub">.xlsx / .xls / .csv</p>
+      </div>
+      <div class="drop-meta"></div>
+      <div class="err"></div>
+      <input type="file" accept=".xlsx,.xls,.csv" hidden>
+    </div>
+  </div>
+
+  <section class="panel" id="mapPanel" hidden>
+    <div class="panel-head" data-action="toggle-panel">
+      <h2>列映射<span class="sub" id="mapSub">自动识别，识别有误可手动调整</span></h2>
+      <span class="caret">▼</span>
+    </div>
+    <div class="panel-body">
+      <div class="map-grid">
+        <div class="map-col" id="mapOld"><h3>旧版 BOM</h3></div>
+        <div class="map-col" id="mapNew"><h3>新版 BOM</h3></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="resultArea" hidden>
+    <div class="stats" id="stats" style="margin-top:16px"></div>
+
+    <div class="toolbar">
+      <div class="tabs" id="tabs"></div>
+      <div class="tools">
+        <div class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="text" id="kw" placeholder="搜索编码 / 名称 / 规格">
+        </div>
+        <button class="btn" id="btnMd">复制清单</button>
+        <button class="btn primary" id="btnCsv">导出 CSV</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:104px">状态</th>
+            <th style="width:130px">物料编码</th>
+            <th style="min-width:150px">物料名称</th>
+            <th style="min-width:110px">规格型号</th>
+            <th style="width:56px">单位</th>
+            <th class="num" style="width:88px">旧数量</th>
+            <th class="num" style="width:88px">新数量</th>
+            <th class="num" style="width:90px">差异</th>
+            <th class="num" style="width:88px">旧单价</th>
+            <th class="num" style="width:88px">新单价</th>
+            <th style="min-width:200px">变更说明</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span id="pageInfo"></span>
+      <div class="pages">
+        <button id="prevPage">上一页</button>
+        <span id="pageNum"></span>
+        <button id="nextPage">下一页</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  数据全程留在本地浏览器 · 开源 MIT ·
+  <a href="#" id="ghFoot" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  var REPO_URL = 'https://github.com/gongxianxin/bom-diff';
+
+  var ROLES = [
+    {key:'code',   label:'物料编码', required:false},
+    {key:'name',   label:'物料名称', required:true},
+    {key:'spec',   label:'规格型号', required:false},
+    {key:'unit',   label:'单位',     required:false},
+    {key:'qty',    label:'数量',     required:false},
+    {key:'price',  label:'单价',     required:false},
+    {key:'amount', label:'金额',     required:false}
+  ];
+
+  var PATTERNS = {
+    code:   /物料编码|物料号|物料代码|料号|编码|编号|item\s*(no|code|number)|part\s*(no|number)|\bcode\b|\bpn\b/i,
+    name:   /物料名称|物料描述|名称|品名|描述|name|description|\bdesc\b/i,
+    spec:   /规格|型号|图号|材质|spec|model|type/i,
+    unit:   /单位|计量单位|\bunit\b|\buom\b/i,
+    qty:    /数量|用量|需求|装配数|quantity|\bqty\b/i,
+    price:  /单价|价格|含税|不含税|rate|\bprice\b/i,
+    amount: /金额|总价|合计|总额|\bamount\b|\btotal\b|cost/i
+  };
+
+  var state = {
+    old: null,
+    new: null,
+    diffs: [],
+    filter: 'all',
+    keyword: '',
+    page: 1,
+    pageSize: 50
+  };
+
+  var $ = function(id){ return document.getElementById(id); };
+  var toastTimer = null;
+
+  function toast(msg){
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+
+  /* ---------- 工具函数 ---------- */
+
+  function txt(v){
+    if (v === null || v === undefined) return '';
+    return String(v).trim();
+  }
+
+  function normKey(v){
+    return txt(v).replace(/\s+/g,'').toUpperCase();
+  }
+
+  function parseNum(v){
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = String(v).replace(/[,\s¥$￥%]/g,'');
+    if (s === '' || s === '-' || s === '—') return null;
+    var n = Number(s);
+    return isFinite(n) ? n : null;
+  }
+
+  function fmtNum(n, digits){
+    if (n === null || n === undefined) return '';
+    var d = (digits === undefined) ? 4 : digits;
+    var s = n.toFixed(d);
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/,'').replace(/\.$/,'');
+    var parts = s.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+  }
+
+  function fmtDelta(n){
+    if (n === null || n === undefined) return '';
+    var sign = n > 0 ? '+' : '';
+    return sign + fmtNum(n, 4);
+  }
+
+  function isDiff(a, b, tol){
+    var t = tol === undefined ? 1e-6 : tol;
+    if (a === null && b === null) return false;
+    if (a === null || b === null) return true;
+    return Math.abs(a - b) > t;
+  }
+
+  /* ---------- 表头探测与列映射 ---------- */
+
+  function detectHeaderIndex(aoa){
+    var best = 0, bestScore = -1;
+    var limit = Math.min(aoa.length, 15);
+    for (var i = 0; i < limit; i++){
+      var row = aoa[i] || [];
+      var filled = 0, hits = 0;
+      for (var j = 0; j < row.length; j++){
+        var cell = txt(row[j]);
+        if (cell === '') continue;
+        filled++;
+        for (var r in PATTERNS){
+          if (PATTERNS[r].test(cell)) { hits++; break; }
+        }
+      }
+      if (filled < 2) continue;
+      var score = hits * 10 + filled;
+      if (score > bestScore){ bestScore = score; best = i; }
+    }
+    return best;
+  }
+
+  function autoMap(headers){
+    var map = {}, used = {};
+    var order = ['code','name','spec','unit','qty','price','amount'];
+    for (var k = 0; k < order.length; k++){
+      var role = order[k];
+      var re = PATTERNS[role];
+      map[role] = -1;
+      for (var i = 0; i < headers.length; i++){
+        if (used[i]) continue;
+        var h = txt(headers[i]);
+        if (h && re.test(h)){ map[role] = i; used[i] = true; break; }
+      }
+    }
+    return map;
+  }
+
+  /* ---------- 文件读取 ---------- */
+
+  function decodeText(buf){
+    var bytes = new Uint8Array(buf);
+    if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF){
+      return new TextDecoder('utf-8').decode(bytes.subarray(3));
+    }
+    if (bytes[0] === 0xFF && bytes[1] === 0xFE){
+      return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+    }
+    if (bytes[0] === 0xFE && bytes[1] === 0xFF){
+      return new TextDecoder('utf-16be').decode(bytes.subarray(2));
+    }
+    try {
+      return new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    } catch (e){
+      try { return new TextDecoder('gbk').decode(bytes); }
+      catch (e2){ return new TextDecoder('utf-8').decode(bytes); }
+    }
+  }
+
+  function readSheet(file, sheetName){
+    var isCsv = /\.(csv|txt)$/i.test(file.name || '');
+    return file.arrayBuffer().then(function(buf){
+      if (typeof XLSX === 'undefined'){
+        throw new Error('解析库未加载，请检查 vendor/xlsx.full.min.js');
+      }
+      var wb = isCsv
+        ? XLSX.read(decodeText(buf), {type:'string', cellDates:false})
+        : XLSX.read(new Uint8Array(buf), {type:'array', cellDates:false});
+      var target = sheetName && wb.SheetNames.indexOf(sheetName) >= 0 ? sheetName : wb.SheetNames[0];
+      var ws = wb.Sheets[target];
+      var aoa = XLSX.utils.sheet_to_json(ws, {header:1, defval:'', raw:true, blankrows:false});
+      var hIdx = detectHeaderIndex(aoa);
+      var headers = (aoa[hIdx] || []).map(function(h){ return txt(h); });
+      var rows = [];
+      for (var i = hIdx + 1; i < aoa.length; i++){
+        var r = aoa[i] || [];
+        var hasValue = false;
+        for (var c = 0; c < r.length; c++){
+          if (txt(r[c]) !== '') { hasValue = true; break; }
+        }
+        if (hasValue) rows.push(r);
+      }
+      return {
+        sheetNames: wb.SheetNames,
+        sheetName: target,
+        headers: headers,
+        rows: rows,
+        map: autoMap(headers)
+      };
+    });
+  }
+
+  function loadFile(side, file){
+    var el = $('drop-' + side);
+    var errBox = el.querySelector('.err');
+    errBox.classList.remove('show');
+
+    var isCsv = /\.csv$/i.test(file.name);
+    readSheet(file).then(function(data){
+      data.fileName = file.name;
+      data.isCsv = isCsv;
+      data.fileRef = file;
+      state[side] = data;
+      renderLoaded(side);
+      scheduleDiff();
+    }).catch(function(e){
+      errBox.textContent = '读取失败：' + (e && e.message ? e.message : e);
+      errBox.classList.add('show');
+    });
+  }
+
+  function renderLoaded(side){
+    var el = $('drop-' + side);
+    var data = state[side];
+    el.classList.add('loaded');
+    el.querySelector('[data-action="reset"]').hidden = false;
+
+    var meta = el.querySelector('.drop-meta');
+    var ext = (data.fileName.split('.').pop() || 'xls').toUpperCase().slice(0,3);
+    var html = '' +
+      '<div class="file-row">' +
+        '<span class="file-ico">' + ext + '</span>' +
+        '<span class="file-name" title="' + escapeAttr(data.fileName) + '">' + escapeHtml(data.fileName) + '</span>' +
+        '<span class="file-info">' + data.rows.length + ' 行</span>' +
+      '</div>';
+    if (data.sheetNames.length > 1){
+      html += '<div class="sheet-pick"><label>工作表</label><select data-action="sheet">';
+      for (var i = 0; i < data.sheetNames.length; i++){
+        var sn = data.sheetNames[i];
+        var sel = sn === data.sheetName ? ' selected' : '';
+        html += '<option value="' + escapeAttr(sn) + '"' + sel + '>' + escapeHtml(sn) + '</option>';
+      }
+      html += '</select></div>';
+    }
+    meta.innerHTML = html;
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function escapeAttr(s){ return escapeHtml(s); }
+
+  /* ---------- 比对核心 ---------- */
+
+  function buildKey(row, map){
+    var code = map.code >= 0 ? normKey(row[map.code]) : '';
+    if (code) return 'C|' + code;
+    var name = map.name >= 0 ? normKey(row[map.name]) : '';
+    var spec = map.spec >= 0 ? normKey(row[map.spec]) : '';
+    return 'N|' + name + '|' + spec;
+  }
+
+  function toItem(row, map){
+    return {
+      code:   map.code   >= 0 ? txt(row[map.code])   : '',
+      name:   map.name   >= 0 ? txt(row[map.name])   : '',
+      spec:   map.spec   >= 0 ? txt(row[map.spec])   : '',
+      unit:   map.unit   >= 0 ? txt(row[map.unit])   : '',
+      qty:    map.qty    >= 0 ? parseNum(row[map.qty])    : null,
+      price:  map.price  >= 0 ? parseNum(row[map.price])  : null,
+      amount: map.amount >= 0 ? parseNum(row[map.amount]) : null
+    };
+  }
+
+  function computeDiff(){
+    if (!state.old || !state.new){ state.diffs = []; return; }
+
+    var oldMap = state.old.map, newMap = state.new.map;
+    var a = {}, b = {}, i, key;
+
+    for (i = 0; i < state.old.rows.length; i++){
+      key = buildKey(state.old.rows[i], oldMap);
+      if (!a[key]) a[key] = toItem(state.old.rows[i], oldMap);
+    }
+    for (i = 0; i < state.new.rows.length; i++){
+      key = buildKey(state.new.rows[i], newMap);
+      if (!b[key]) b[key] = toItem(state.new.rows[i], newMap);
+    }
+
+    var diffs = [];
+    var allKeys = {};
+    for (key in a) allKeys[key] = true;
+    for (key in b) allKeys[key] = true;
+
+    for (key in allKeys){
+      var o = a[key] || null;
+      var n = b[key] || null;
+      var rec = { key: key, old: o, new: n, changes: [], kinds: {} };
+
+      if (o && !n){
+        rec.type = 'removed';
+      } else if (!o && n){
+        rec.type = 'added';
+      } else {
+        if (isDiff(o.qty, n.qty, 1e-6)){
+          rec.changes.push({ field:'数量', from:o.qty, to:n.qty, delta:(n.qty !== null && o.qty !== null) ? (n.qty - o.qty) : null });
+          rec.kinds.qty = true;
+        }
+        if (isDiff(o.price, n.price, 1e-4)){
+          rec.changes.push({ field:'单价', from:o.price, to:n.price, delta:(n.price !== null && o.price !== null) ? (n.price - o.price) : null });
+          rec.kinds.price = true;
+        }
+        if (o.unit !== n.unit && (o.unit || n.unit)){
+          rec.changes.push({ field:'单位', from:o.unit, to:n.unit, delta:null });
+          rec.kinds.info = true;
+        }
+        if (o.name !== n.name && (o.name || n.name)){
+          rec.changes.push({ field:'名称', from:o.name, to:n.name, delta:null });
+          rec.kinds.info = true;
+        }
+        if (o.spec !== n.spec && (o.spec || n.spec)){
+          rec.changes.push({ field:'规格', from:o.spec, to:n.spec, delta:null });
+          rec.kinds.info = true;
+        }
+        rec.type = rec.changes.length ? 'changed' : 'same';
+      }
+      diffs.push(rec);
+    }
+
+    var rank = { added:0, removed:1, changed:2, same:3 };
+    diffs.sort(function(x, y){
+      if (rank[x.type] !== rank[y.type]) return rank[x.type] - rank[y.type];
+      var xa = x.new || x.old, ya = y.new || y.old;
+      return (xa.code || xa.name).localeCompare(ya.code || ya.name, 'zh');
+    });
+    state.diffs = diffs;
+  }
+
+  var pendingTimer = null;
+  function scheduleDiff(){
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(function(){
+      computeDiff();
+      renderAll();
+    }, 30);
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  function counts(){
+    var c = { all:0, added:0, removed:0, qty:0, price:0, info:0, same:0 };
+    for (var i = 0; i < state.diffs.length; i++){
+      var d = state.diffs[i];
+      c.all++;
+      if (d.type === 'added') c.added++;
+      else if (d.type === 'removed') c.removed++;
+      else if (d.type === 'same') c.same++;
+      else {
+        if (d.kinds.qty) c.qty++;
+        if (d.kinds.price) c.price++;
+        if (d.kinds.info) c.info++;
+      }
+    }
+    return c;
+  }
+
+  function renderAll(){
+    if (!state.old || !state.new){
+      $('resultArea').hidden = true;
+      $('mapPanel').hidden = true;
+      return;
+    }
+    $('mapPanel').hidden = false;
+    $('resultArea').hidden = false;
+    renderMapping();
+    renderStats();
+    renderTabs();
+    renderTable();
+  }
+
+  function renderMapping(){
+    ['old','new'].forEach(function(side){
+      var box = $('map' + side.charAt(0).toUpperCase() + side.slice(1));
+      var data = state[side];
+      if (!data) { box.innerHTML = ''; return; }
+      var html = '<h3>' + (side === 'old' ? '旧版 BOM' : '新版 BOM') + '</h3>';
+      for (var i = 0; i < ROLES.length; i++){
+        var role = ROLES[i];
+        var cur = data.map[role.key];
+        html += '<div class="map-item"><span>' + role.label +
+                (role.required ? '<b class="req">*</b>' : '') + '</span>';
+        html += '<select data-side="' + side + '" data-role="' + role.key + '">';
+        html += '<option value="-1">— 不参与比对 —</option>';
+        for (var j = 0; j < data.headers.length; j++){
+          if (data.headers[j] === '') continue;
+          html += '<option value="' + j + '"' + (cur === j ? ' selected' : '') + '>' +
+                  escapeHtml(data.headers[j]) + '</option>';
+        }
+        html += '</select></div>';
+      }
+      box.innerHTML = html;
+    });
+  }
+
+  function renderStats(){
+    var c = counts();
+    var oldTotal = 0, newTotal = 0;
+    var hasAmt = state.old.map.amount >= 0 || state.new.map.amount >= 0;
+
+    function sumAmount(rows, map){
+      var s = 0;
+      for (var i = 0; i < rows.length; i++){
+        var it = toItem(rows[i], map);
+        var v = it.amount;
+        if (v === null && it.price !== null && it.qty !== null) v = it.price * it.qty;
+        if (v !== null) s += v;
+      }
+      return s;
+    }
+    oldTotal = sumAmount(state.old.rows, state.old.map);
+    newTotal = sumAmount(state.new.rows, state.new.map);
+    var deltaAmt = newTotal - oldTotal;
+
+    var html = '';
+    html += statCard('', '物料总数', state.new.rows.length, '旧版 ' + state.old.rows.length + ' 项');
+    html += statCard('add', '新增', c.added, '旧版没有');
+    html += statCard('del', '删除', c.removed, '新版没有');
+    html += statCard('qty', '数量变更', c.qty, '用量增减');
+    html += statCard('price', '单价变更', c.price, '价格浮动');
+    html += statCard('', '金额变化', (deltaAmt >= 0 ? '+' : '') + fmtNum(deltaAmt, 2),
+                    (hasAmt ? '' : '按单价×数量估算'));
+
+    $('stats').innerHTML = html;
+  }
+
+  function statCard(cls, k, v, d){
+    return '<div class="stat ' + cls + '"><div class="k">' + k + '</div>' +
+           '<div class="v">' + v + '</div><div class="d">' + (d || '&nbsp;') + '</div></div>';
+  }
+
+  var TABS = [
+    {key:'all',     label:'全部'},
+    {key:'added',   label:'新增'},
+    {key:'removed', label:'删除'},
+    {key:'qty',     label:'数量变更'},
+    {key:'price',   label:'单价变更'},
+    {key:'info',    label:'信息变更'},
+    {key:'same',    label:'未变'}
+  ];
+
+  function renderTabs(){
+    var c = counts();
+    var html = '';
+    for (var i = 0; i < TABS.length; i++){
+      var t = TABS[i];
+      var n = c[t.key] || 0;
+      html += '<button class="tab' + (state.filter === t.key ? ' active' : '') +
+              '" data-filter="' + t.key + '">' + t.label +
+              '<span class="n">' + n + '</span></button>';
+    }
+    $('tabs').innerHTML = html;
+  }
+
+  function filtered(){
+    var list = state.diffs;
+    if (state.filter !== 'all'){
+      list = list.filter(function(d){
+        if (state.filter === 'added') return d.type === 'added';
+        if (state.filter === 'removed') return d.type === 'removed';
+        if (state.filter === 'same') return d.type === 'same';
+        if (state.filter === 'changed') return d.type === 'changed';
+        return d.type === 'changed' && !!d.kinds[state.filter];
+      });
+    }
+    var kw = state.keyword.trim().toLowerCase();
+    if (kw){
+      list = list.filter(function(d){
+        var it = d.new || d.old;
+        return (it.code + ' ' + it.name + ' ' + it.spec).toLowerCase().indexOf(kw) >= 0;
+      });
+    }
+    return list;
+  }
+
+  function statusBadges(d){
+    if (d.type === 'added') return '<span class="badge b-add">新增</span>';
+    if (d.type === 'removed') return '<span class="badge b-del">删除</span>';
+    if (d.type === 'same') return '<span class="badge b-same">未变</span>';
+    var h = '';
+    if (d.kinds.qty) h += '<span class="badge b-qty">数量</span>';
+    if (d.kinds.price) h += '<span class="badge b-price">单价</span>';
+    if (d.kinds.info) h += '<span class="badge b-info">信息</span>';
+    return h;
+  }
+
+  function renderTable(){
+    var list = filtered();
+    var total = list.length;
+    var maxPage = Math.max(1, Math.ceil(total / state.pageSize));
+    if (state.page > maxPage) state.page = maxPage;
+
+    var start = (state.page - 1) * state.pageSize;
+    var pageRows = list.slice(start, start + state.pageSize);
+    var tbody = $('tbody');
+
+    if (pageRows.length === 0){
+      tbody.innerHTML = '<tr><td colspan="11"><div class="empty"><div class="empty-ico">◌</div>' +
+                        (state.diffs.length ? '当前筛选条件下没有记录' : '两个文件没有可比对的数据，请检查列映射') +
+                        '</div></td></tr>';
+    } else {
+      var html = '';
+      for (var i = 0; i < pageRows.length; i++){
+        var d = pageRows[i];
+        var it = d.new || d.old;
+        var o = d.old, n = d.new;
+        var rowCls = d.type === 'added' ? 'row-add' : (d.type === 'removed' ? 'row-del' : '');
+
+        var dQty = (o && n && o.qty !== null && n.qty !== null) ? (n.qty - o.qty) : null;
+        var dQtyCls = dQty === null ? 'delta-zero' : (dQty > 0 ? 'delta-up' : (dQty < 0 ? 'delta-down' : 'delta-zero'));
+
+        var chg = '';
+        for (var c = 0; c < d.changes.length; c++){
+          var ch = d.changes[c];
+          if (ch.field === '数量' || ch.field === '单价'){
+            chg += ch.field + ' ' + (ch.from === null ? '空' : fmtNum(ch.from)) +
+                   ' → ' + (ch.to === null ? '空' : fmtNum(ch.to));
+            if (ch.delta !== null && ch.delta !== 0){
+              chg += ' <span class="' + (ch.delta > 0 ? 'delta-up' : 'delta-down') + '">(' +
+                     fmtDelta(ch.delta) + ')</span>';
+            }
+            chg += '<br>';
+          } else {
+            chg += ch.field + ' ' + (ch.from || '空') + ' → ' + (ch.to || '空') + '<br>';
+          }
+        }
+        if (d.type === 'added') chg = '<span class="delta-up">新版新增物料</span>';
+        if (d.type === 'removed') chg = '<span class="delta-down">新版已移除</span>';
+        if (d.type === 'same') chg = '<span style="color:#C9CDD4">—</span>';
+
+        html += '<tr class="' + rowCls + '">' +
+          '<td>' + statusBadges(d) + '</td>' +
+          '<td class="code">' + escapeHtml(it.code || '—') + '</td>' +
+          '<td>' + escapeHtml(it.name || '—') + '</td>' +
+          '<td>' + escapeHtml(it.spec || '—') + '</td>' +
+          '<td>' + escapeHtml(it.unit || '—') + '</td>' +
+          '<td class="num">' + (o && o.qty !== null ? fmtNum(o.qty) : '—') + '</td>' +
+          '<td class="num">' + (n && n.qty !== null ? fmtNum(n.qty) : '—') + '</td>' +
+          '<td class="num ' + dQtyCls + '">' + (dQty === null || dQty === 0 ? '—' : fmtDelta(dQty)) + '</td>' +
+          '<td class="num">' + (o && o.price !== null ? fmtNum(o.price) : '—') + '</td>' +
+          '<td class="num">' + (n && n.price !== null ? fmtNum(n.price) : '—') + '</td>' +
+          '<td><div class="chg-text">' + chg + '</div></td>' +
+        '</tr>';
+      }
+      tbody.innerHTML = html;
+    }
+
+    $('pageInfo').textContent = total === 0 ? '共 0 条' :
+      '共 ' + total + ' 条，当前显示第 ' + (start + 1) + ' - ' + (start + pageRows.length) + ' 条';
+    $('pageNum').textContent = state.page + ' / ' + maxPage;
+    $('prevPage').disabled = state.page <= 1;
+    $('nextPage').disabled = state.page >= maxPage;
+  }
+
+  /* ---------- 导出 ---------- */
+
+  function exportRows(){
+    return filtered();
+  }
+
+  function plainNum(n, digits){
+    if (n === null || n === undefined) return '';
+    var d = (digits === undefined) ? 4 : digits;
+    var s = n.toFixed(d);
+    if (s.indexOf('.') >= 0) s = s.replace(/0+$/,'').replace(/\.$/,'');
+    return s;
+  }
+
+  function plainDelta(n){
+    if (n === null || n === undefined || n === '') return '';
+    return (n > 0 ? '+' : '') + plainNum(n, 4);
+  }
+
+  function buildCsv(){
+    var list = exportRows();
+    var head = ['状态','物料编码','物料名称','规格型号','单位','旧数量','新数量','数量差异','旧单价','新单价','变更说明'];
+    var lines = [head.join(',')];
+    for (var i = 0; i < list.length; i++){
+      var d = list[i];
+      var it = d.new || d.old;
+      var o = d.old, n = d.new;
+      var dQty = (o && n && o.qty !== null && n.qty !== null) ? (n.qty - o.qty) : '';
+      var st = d.type === 'added' ? '新增' : d.type === 'removed' ? '删除' :
+               d.type === 'same' ? '未变' : '变更';
+      var note = d.changes.map(function(ch){
+        if (ch.field === '数量' || ch.field === '单价'){
+          return ch.field + ' ' + (ch.from === null ? '空' : plainNum(ch.from)) + '→' + (ch.to === null ? '空' : plainNum(ch.to));
+        }
+        return ch.field + ' ' + (ch.from || '空') + '→' + (ch.to || '空');
+      }).join('; ');
+      var row = [st, it.code, it.name, it.spec, it.unit,
+                 (o && o.qty !== null) ? plainNum(o.qty) : '',
+                 (n && n.qty !== null) ? plainNum(n.qty) : '',
+                 plainDelta(dQty),
+                 (o && o.price !== null) ? plainNum(o.price) : '',
+                 (n && n.price !== null) ? plainNum(n.price) : '',
+                 note];
+      lines.push(row.map(csvCell).join(','));
+    }
+    return lines.join('\r\n');
+  }
+
+  function csvCell(v){
+    var s = String(v === null || v === undefined ? '' : v);
+    if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function downloadCsv(){
+    var csv = '\ufeff' + buildCsv();
+    var blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var ts = new Date();
+    var pad = function(x){ return x < 10 ? '0' + x : '' + x; };
+    a.href = url;
+    a.download = 'BOM变更清单_' + ts.getFullYear() + pad(ts.getMonth()+1) + pad(ts.getDate()) + '_' +
+                 pad(ts.getHours()) + pad(ts.getMinutes()) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    toast('已导出 ' + exportRows().length + ' 条变更记录');
+  }
+
+  function copyMarkdown(){
+    var list = exportRows().filter(function(d){ return d.type !== 'same'; });
+    if (list.length === 0){ toast('当前没有变更记录可复制'); return; }
+    var lines = ['| 状态 | 物料编码 | 名称 | 旧数量 | 新数量 | 变更说明 |',
+                 '| --- | --- | --- | --- | --- | --- |'];
+    for (var i = 0; i < list.length; i++){
+      var d = list[i];
+      var it = d.new || d.old;
+      var o = d.old, n = d.new;
+      var st = d.type === 'added' ? '新增' : d.type === 'removed' ? '删除' : '变更';
+      var note = d.changes.map(function(ch){
+        if (ch.field === '数量' || ch.field === '单价'){
+          return ch.field + ' ' + (ch.from === null ? '空' : fmtNum(ch.from)) + '→' + (ch.to === null ? '空' : fmtNum(ch.to));
+        }
+        return ch.field + ' ' + (ch.from || '空') + '→' + (ch.to || '空');
+      }).join('；');
+      if (d.type === 'added') note = '新增物料';
+      if (d.type === 'removed') note = '已移除';
+      lines.push('| ' + st + ' | ' + (it.code || '-') + ' | ' + (it.name || '-') + ' | ' +
+                 (o && o.qty !== null ? fmtNum(o.qty) : '-') + ' | ' +
+                 (n && n.qty !== null ? fmtNum(n.qty) : '-') + ' | ' + (note || '-') + ' |');
+    }
+    var md = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(md).then(function(){
+        toast('已复制 ' + list.length + ' 条变更（Markdown 表格）');
+      }).catch(function(){ fallbackCopy(md); });
+    } else {
+      fallbackCopy(md);
+    }
+  }
+
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制 Markdown 表格'); }
+    catch(e){ toast('复制失败，请使用导出 CSV'); }
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- 事件 ---------- */
+
+  ['old','new'].forEach(function(side){
+    var el = $('drop-' + side);
+    var input = el.querySelector('input[type=file]');
+
+    el.addEventListener('click', function(e){
+      var act = e.target.closest('[data-action]');
+      if (!act) return;
+      var action = act.getAttribute('data-action');
+      if (action === 'pick') input.click();
+      if (action === 'reset'){
+        e.stopPropagation();
+        state[side] = null;
+        el.classList.remove('loaded');
+        el.querySelector('[data-action="reset"]').hidden = true;
+        el.querySelector('.drop-meta').innerHTML = '';
+        el.querySelector('.err').classList.remove('show');
+        input.value = '';
+        scheduleDiff();
+      }
+    });
+
+    input.addEventListener('change', function(){
+      if (input.files && input.files[0]) loadFile(side, input.files[0]);
+    });
+
+    ['dragenter','dragover'].forEach(function(ev){
+      el.addEventListener(ev, function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        el.classList.add('dragover');
+      });
+    });
+    ['dragleave','drop'].forEach(function(ev){
+      el.addEventListener(ev, function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        if (ev === 'dragleave' && el.contains(e.relatedTarget)) return;
+        el.classList.remove('dragover');
+      });
+    });
+    el.addEventListener('drop', function(e){
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) loadFile(side, f);
+    });
+  });
+
+  // 切换工作表
+  document.addEventListener('change', function(e){
+    var sel = e.target;
+    if (sel.tagName === 'SELECT' && sel.getAttribute('data-action') === 'sheet'){
+      var side = sel.closest('.drop').getAttribute('data-side');
+      var data = state[side];
+      if (!data) return;
+      // 用已读文件重新解析指定工作表：保留 File 引用
+      var file = data.fileRef;
+      if (!file) return;
+      readSheet(file, sel.value).then(function(nd){
+        nd.fileName = data.fileName;
+        nd.isCsv = data.isCsv;
+        nd.fileRef = data.fileRef;
+        nd.sheetNames = data.sheetNames;
+        state[side] = nd;
+        renderLoaded(side);
+        scheduleDiff();
+      });
+    }
+
+    // 列映射调整
+    if (sel.tagName === 'SELECT' && sel.getAttribute('data-role')){
+      var s = sel.getAttribute('data-side');
+      var role = sel.getAttribute('data-role');
+      var d = state[s];
+      if (!d) return;
+      d.map[role] = parseInt(sel.value, 10);
+      computeDiff();
+      state.page = 1;
+      renderStats();
+      renderTabs();
+      renderTable();
+    }
+  });
+
+  $('mapPanel').querySelector('.panel-head').addEventListener('click', function(){
+    $('mapPanel').classList.toggle('open');
+  });
+
+  $('tabs').addEventListener('click', function(e){
+    var btn = e.target.closest('[data-filter]');
+    if (!btn) return;
+    state.filter = btn.getAttribute('data-filter');
+    state.page = 1;
+    renderTabs();
+    renderTable();
+  });
+
+  var kwTimer = null;
+  $('kw').addEventListener('input', function(e){
+    clearTimeout(kwTimer);
+    var v = e.target.value;
+    kwTimer = setTimeout(function(){
+      state.keyword = v;
+      state.page = 1;
+      renderTable();
+    }, 160);
+  });
+
+  $('prevPage').addEventListener('click', function(){
+    if (state.page > 1){ state.page--; renderTable(); }
+  });
+  $('nextPage').addEventListener('click', function(){
+    var maxPage = Math.max(1, Math.ceil(filtered().length / state.pageSize));
+    if (state.page < maxPage){ state.page++; renderTable(); }
+  });
+
+  $('btnCsv').addEventListener('click', downloadCsv);
+  $('btnMd').addEventListener('click', copyMarkdown);
+
+  document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k'){
+      e.preventDefault();
+      $('kw').focus();
+    }
+  });
+
+  // 初始化链接
+  $('ghLink').href = REPO_URL;
+  $('ghFoot').href = REPO_URL;
+
+  if (typeof XLSX === 'undefined'){
+    var tip = document.createElement('div');
+    tip.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);' +
+      'background:#FFF1F0;border:1px solid #FFCCC7;color:#CF1322;font-size:13px;' +
+      'padding:8px 16px;border-radius:6px;z-index:99';
+    tip.textContent = '解析库未加载：请确认 vendor/xlsx.full.min.js 存在，或检查网络';
+    document.body.appendChild(tip);
+  }
+})();
+</script>
+</body>
+</html>
